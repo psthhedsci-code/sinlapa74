@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ระบบประกาศผลการแข่งขันศิลปหัตถกรรม</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@500;600;700&family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="top-inner">
+    <a class="brand" href="#/">
+      <span class="logo" aria-hidden="true">🏆</span>
+      <span>
+        <span class="brand-sub" id="eventTitle"></span>
+        <span class="brand-title">ระบบประกาศผลการแข่งขัน</span>
+      </span>
+    </a>
+    <div class="who" id="who"></div>
+  </div>
+  <nav class="nav" aria-label="เมนูหลัก">
+    <a href="#/" data-page="home">ภาพรวม</a>
+    <a href="#/results" data-page="results">ผลรายกิจกรรม</a>
+    <a href="#/reps" data-page="reps">ตัวแทนไปเขต</a>
+    <a href="#/schedule" data-page="schedule">ตารางแข่งขัน</a>
+    <a href="#/entry" data-page="entry" data-need="staff" hidden>กรรมการกรอกผล</a>
+    <a href="#/verify" data-page="verify" data-need="admin" hidden>ยืนยันผล (แอดมิน)</a>
+    <a href="#/export" data-page="export" data-need="admin" hidden>ไฟล์เกียรติบัตร</a>
+  </nav>
+</header>
+
+<main id="app" class="wrap"><p class="muted">กำลังโหลด…</p></main>
+
+<footer class="foot wrap" id="eventSub"></footer>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+<script src="js/config.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
