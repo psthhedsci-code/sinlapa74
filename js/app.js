@@ -212,7 +212,7 @@
       return '<tr><td><span class="rankdot"' + (top ? ' style="background:' + top + '"' : '') + '>' + (i + 1) + '</span></td>' +
         '<td><b>' + esc(t.name) + '</b></td><td class="c num" style="color:var(--gold)">' + t.g + '</td>' +
         '<td class="c" style="color:var(--silver)">' + t.s + '</td><td class="c" style="color:var(--bronze)">' + t.b + '</td>' +
-        '<td class="c muted">' + t.p + '</td><td class="c">' + (t.g + t.s + t.b + t.p) + '</td>' +
+        '<td class="c muted hide-m">' + t.p + '</td><td class="c hide-m">' + (t.g + t.s + t.b + t.p) + '</td>' +
         '<td class="c"><span class="pill rep">' + t.rep + '</span></td></tr>';
     }).join('');
     var latest = ann.slice().sort(function (a, b) { return String(b.submitted_at || '').localeCompare(String(a.submitted_at || '')); }).slice(0, 6);
@@ -224,10 +224,10 @@
     var pct = acts.length ? Math.round(off.length / acts.length * 100) : 0;
 
     app.innerHTML =
-      '<div class="stack">' +
-      '<div class="row between"><div><h1>ภาพรวมผลการแข่งขัน</h1><p class="muted" style="margin:4px 0 0">อัปเดต ' + fmtTime(S.loadedAt) + ' · ตารางเหรียญนับเฉพาะผลทางการ</p></div>' +
+      '<div class="stack home">' +
+      '<div class="row between home-head"><div><h1>ภาพรวมผลการแข่งขัน</h1><p class="muted" style="margin:4px 0 0">อัปเดต ' + fmtTime(S.loadedAt) + ' · ตารางเหรียญนับเฉพาะผลทางการ</p></div>' +
       '<div class="row noprint"><button class="btn" id="refreshBtn">รีเฟรช</button><button class="btn" onclick="window.print()">พิมพ์สรุป</button></div></div>' +
-      '<div class="card summary">' +
+      '<div class="card summary home-sum">' +
       '<div class="sum-item"><div class="muted">กิจกรรมที่จัดแข่ง</div><div class="stat-num">' + acts.length + '</div><div class="small muted">' + S.schools.length + ' โรงเรียน</div></div>' +
       '<div class="sum-item"><div class="muted">ผลทางการแล้ว</div><div class="stat-num">' + off.length + ' <span class="small muted">/ ' + acts.length + '</span></div><div class="bar"><span style="width:' + pct + '%"></span></div>' +
       '<div class="small muted" style="margin-top:6px">ไม่เป็นทางการ ' + acts.filter(function (a) { return a.status === 'unofficial'; }).length + ' กิจกรรม</div></div>' +
@@ -235,7 +235,7 @@
       '<div class="sum-item"><div class="muted">ตัวแทนไประดับเขต</div><div class="stat-num" style="color:var(--blue)">' + totals.rep + '</div><div class="small muted">' + (byeCount ? 'รวมชนะบาย ' + byeCount + ' รายการ · ' : '') + '<a href="#/reps">ดูรายการตัวแทน →</a></div></div>' +
       '</div>' +
       '<div class="layout"><section class="card col-main"><div class="card-head"><h2>ตารางเหรียญรายโรงเรียน</h2><span class="small muted">เรียงตาม ทอง → เงิน → ทองแดง</span></div>' +
-      '<div class="scroll"><table class="tbl" style="min-width:640px"><thead><tr><th>อันดับ</th><th>โรงเรียน</th><th class="c">🥇 ทอง</th><th class="c">🥈 เงิน</th><th class="c">🥉 ทองแดง</th><th class="c">เข้าร่วม</th><th class="c">รวม</th><th class="c">ไปเขต</th></tr></thead><tbody>' + rows + '</tbody></table></div></section>' +
+      '<div class="scroll"><table class="tbl medaltbl"><thead><tr><th>อันดับ</th><th>โรงเรียน</th><th class="c">🥇<span class="lbl"> ทอง</span></th><th class="c">🥈<span class="lbl"> เงิน</span></th><th class="c">🥉<span class="lbl"> ทองแดง</span></th><th class="c hide-m">เข้าร่วม</th><th class="c hide-m">รวม</th><th class="c">ไปเขต</th></tr></thead><tbody>' + rows + '</tbody></table></div></section>' +
       '<aside class="col-side stack"><section class="card pad"><h2 style="margin-bottom:10px">ประกาศผลล่าสุด</h2><div class="actlist">' + latestHtml + '</div></section>' +
       '<section class="card pad notice warn"><h3 style="font-size:17px;margin-bottom:6px">เกณฑ์การตัดสิน</h3><div class="small">🥇 เหรียญทอง 80–100 · 🥈 เหรียญเงิน 70–79 · 🥉 เหรียญทองแดง 60–69 · เข้าร่วม ต่ำกว่า 60<br>ชมเชย: อันดับ 4 ลงไปที่ได้ 60 คะแนนขึ้นไป · คะแนนเท่ากันได้อันดับเดียวกันแล้วข้ามอันดับถัดไป<br>รายการชนะบายนับเป็นตัวแทนไปเขต แต่ไม่นับในตารางเหรียญ</div></section></aside></div>' +
       '</div>';
@@ -349,7 +349,7 @@
     function nameCell(it, kind) {
       if (it.a.status === 'unofficial') return '<span class="small muted">รอยืนยันผล</span>';
       var ps = (names[it.a.code + '|' + it.r.school_id] || []).filter(function (p) { return p.kind === kind; });
-      return ps.map(function (p) { return esc(personName(p)); }).join('<br>') || '<span class="muted">-</span>';
+      return ps.length ? '<div>' + ps.map(function (p) { return '<span class="nm">' + esc(personName(p)) + '</span>'; }).join('') + '</div>' : '' || '<span class="muted">-</span>';
     }
     var items = [];
     S.activities.filter(announced).forEach(function (a) {
@@ -370,18 +370,18 @@
       var list = items.filter(function (it) { return (it.a.subject_group || 'ไม่ระบุกลุ่มสาระ') === g; });
       return '<tr class="group"><td colspan="6">' + esc(g) + ' <span class="small muted" style="font-family:Sarabun">(' + list.length + ' รายการ)</span></td></tr>' +
         list.map(function (it) {
-          return '<tr><td><a href="#/results/' + encodeURIComponent(it.a.code) + '"><b>' + esc(it.a.name) + '</b></a></td><td>' + esc(it.r.school) + '</td>' +
-            (namesReady ? '<td class="names">' + nameCell(it, 'นักเรียน') + '</td><td class="names">' + nameCell(it, 'ครูผู้ฝึกสอน') + '</td>' : '') +
-            (it.r.score == null ? '<td class="r muted">ไม่ระบุเหรียญ</td>' : '<td class="r num">' + ((MEDALS[it.r.medal] || {}).emo || '') + fmtScore(it.r.score) + '</td>') +
-            '<td>' + (it.bye ? '<span class="pill rep">ชนะบาย</span>' : statusPill(it.a.status)) + '</td></tr>';
+          return '<tr><td class="act"><a href="#/results/' + encodeURIComponent(it.a.code) + '"><b>' + esc(it.a.name) + '</b></a></td><td data-l="โรงเรียน">' + esc(it.r.school) + '</td>' +
+            (namesReady ? '<td class="names" data-l="นักเรียน">' + nameCell(it, 'นักเรียน') + '</td><td class="names" data-l="ครูผู้ฝึกซ้อม">' + nameCell(it, 'ครูผู้ฝึกสอน') + '</td>' : '') +
+            (it.r.score == null ? '<td class="r muted nowrap" data-l="ผล">ไม่ระบุเหรียญ</td>' : '<td class="r num nowrap" data-l="ผล">' + ((MEDALS[it.r.medal] || {}).emo || '') + fmtScore(it.r.score) + '</td>') +
+            '<td class="nowrap" data-l="สถานะ">' + (it.bye ? '<span class="pill rep">ชนะบาย</span>' : statusPill(it.a.status)) + '</td></tr>';
         }).join('');
     }).join('');
     app.innerHTML = '<div class="stack"><div class="row between"><div><h1>สรุปตัวแทนไปแข่งขันระดับเขตพื้นที่</h1><p class="muted" style="margin:4px 0 0">ตัวแทน ' + items.length + ' รายการ' + (byeN ? ' (รวมชนะบาย ' + byeN + ' รายการ)' : '') + '</p></div>' +
       '<div class="row noprint"><button class="btn" onclick="window.print()">พิมพ์</button>' + (isAdmin() ? '<a class="btn" href="#/repnames">รายชื่อนักเรียน/ครูผู้ฝึกซ้อม</a><button class="btn btn-primary" id="repXlsx">ดาวน์โหลด (.xlsx)</button>' : '') + '</div></div>' +
-      '<div class="notice info"><b>หลักเกณฑ์:</b> ได้อันดับ 1 ของกิจกรรม และได้ ' + REP_MIN + ' คะแนนขึ้นไป (ถ้าอันดับ 1 คะแนนเท่ากัน จะได้เป็นตัวแทนทุกโรงเรียนที่เท่ากัน) · รายการที่ยัง "ไม่เป็นทางการ" อาจเปลี่ยนได้ · รายการ "ชนะบาย" ได้เป็นตัวแทนโดยไม่แข่ง ไม่ระบุเหรียญ และไม่นับในตารางเหรียญ</div>' +
       '<section class="card pad"><h2 style="margin-bottom:10px">จำนวนตัวแทนรายโรงเรียน</h2><div class="chips">' + chips + '</div></section>' +
-      '<section class="card"><div class="scroll"><table class="tbl reptable" style="min-width:900px"><thead><tr><th>กิจกรรม</th><th>โรงเรียนตัวแทน</th>' + (namesReady ? '<th>นักเรียน</th><th>ครูผู้ฝึกซ้อม</th>' : '') + '<th class="r">คะแนน</th><th>สถานะผล</th></tr></thead><tbody>' +
-      (body || '<tr><td colspan="6" class="muted">ยังไม่มีตัวแทน</td></tr>') + '</tbody></table></div></section></div>';
+      '<section class="card"><div class="scroll"><table class="tbl reptable"><thead><tr><th>กิจกรรม</th><th>โรงเรียนตัวแทน</th>' + (namesReady ? '<th>นักเรียน</th><th>ครูผู้ฝึกซ้อม</th>' : '') + '<th class="r">คะแนน</th><th>สถานะผล</th></tr></thead><tbody>' +
+      (body || '<tr><td colspan="6" class="muted">ยังไม่มีตัวแทน</td></tr>') + '</tbody></table></div></section>' +
+      '<div class="notice info"><b>หลักเกณฑ์:</b> ได้อันดับ 1 ของกิจกรรม และได้ ' + REP_MIN + ' คะแนนขึ้นไป (ถ้าอันดับ 1 คะแนนเท่ากัน จะได้เป็นตัวแทนทุกโรงเรียนที่เท่ากัน) · รายการที่ยัง "ไม่เป็นทางการ" อาจเปลี่ยนได้ · รายการ "ชนะบาย" ได้เป็นตัวแทนโดยไม่แข่ง ไม่ระบุเหรียญ และไม่นับในตารางเหรียญ</div>' + '</div>';
     var btn = $('#repXlsx');
     if (btn) btn.onclick = function () {
       download(items.map(function (it) {

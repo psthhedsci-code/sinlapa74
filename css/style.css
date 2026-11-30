@@ -184,3 +184,35 @@ textarea { resize: vertical; }
 .reptable td, .reptable th { vertical-align: top; }
 .reptable td.names { font-size: 15px; line-height: 1.45; }
 @media print { .reptable { min-width: 0 !important; font-size: 13px; } .reptable td.names { font-size: 13px; } }
+
+/* ---- จัดหน้าให้เรียบร้อย (ตัวแทน + มือถือ) ---- */
+.nowrap { white-space: nowrap; }
+.reptable { min-width: 900px; }
+.reptable td.names .nm { display: block; white-space: nowrap; }
+.reptable td.act { min-width: 220px; }
+@media (max-width: 760px) {
+  /* หน้าแรก: ตารางเหรียญขึ้นก่อน */
+  .home > .layout, .home > .layout > .col-side { display: contents; }
+  .home > .home-head { order: 0; }
+  .home > .layout > .col-main { order: 1; flex: none; }
+  .home > .home-sum { order: 2; }
+  .home > .layout > .col-side > * { order: 3; }
+  .medaltbl .lbl, .medaltbl .hide-m { display: none; }
+  .medaltbl th, .medaltbl td { padding: 9px 6px; }
+  .medaltbl th:first-child, .medaltbl td:first-child { padding-left: 12px; }
+  .medaltbl th:last-child, .medaltbl td:last-child { padding-right: 12px; }
+  .medaltbl td { font-size: 15px; }
+  .medaltbl .rankdot { width: 26px; height: 26px; }
+  /* หน้าตัวแทน: เป็นการ์ดทีละรายการ */
+  .reptable { min-width: 0; }
+  .reptable thead { display: none; }
+  .reptable, .reptable tbody, .reptable tr, .reptable td { display: block; width: auto; }
+  .reptable tr:not(.group) { padding: 10px 14px; border-top: 1px solid var(--line2); }
+  .reptable tr:not(.group) td { border: 0; padding: 2px 0 !important; text-align: left; }
+  .reptable tr.group td { padding: 10px 14px !important; }
+  .reptable td[data-l] { display: grid; grid-template-columns: 96px 1fr; gap: 8px; }
+  .reptable td[data-l]::before { content: attr(data-l); color: var(--muted); font-size: 14px; }
+  .reptable td.act { min-width: 0; margin-bottom: 4px; }
+  .reptable td.names .nm { white-space: normal; }
+  .reptable td[data-l] > * { justify-self: start; }
+}
