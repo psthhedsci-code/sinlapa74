@@ -6,7 +6,7 @@ window.APP_CONFIG = {
   SUPABASE_URL: 'https://brecpwhdjanwknqjgtyt.supabase.co',
   SUPABASE_ANON_KEY: 'sb_publishable_HflatBn68chbBMXqBoMmTA_E5A_CVPO',
 
-  EVENT_TITLE: 'งานศิลปหัตถกรรมนักเรียน ครั้งที่ 74 · ระดับเครือข่าย',
+  EVENT_TITLE: 'งานศิลปหัตถกรรมนักเรียน ครั้งที่ 74 · ระดับศูนย์เครือข่ายโรงเรียนเวียงเก่า',
   EVENT_SUB: 'แข่งขัน 2 ธันวาคม 2569 · สพป.ขอนแก่น เขต 5',
 
   // เกณฑ์ตัวแทนไปเขต: อันดับ 1 และคะแนนอย่างน้อยเท่านี้
