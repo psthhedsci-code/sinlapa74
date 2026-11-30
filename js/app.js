@@ -70,7 +70,10 @@
   }
   function medalPill(m) { var x = MEDALS[m]; return '<span class="pill ' + x.cls + '">' + x.emo + esc(m) + '</span>'; }
   function statusPill(st) { var x = STATUS[st] || STATUS.waiting; return '<span class="pill ' + x.cls + '">' + x.text + '</span>'; }
-  function announced(a) { return !a.is_bye && (a.status === 'unofficial' || a.status === 'official'); }
+  // ชนะบายที่แอดมินให้คะแนนแล้วจะมีสถานะ official และนับเหมือนกิจกรรมปกติ
+  function announced(a) { return a.status === 'unofficial' || a.status === 'official'; }
+  function scoredBye(a) { return !!(a && a.is_bye && a.status === 'official'); }
+  function resultActs() { return S.activities.filter(function (a) { return !a.is_bye || a.status === 'official'; }); }
   // ชนะบาย: เป็นตัวแทนไปเขตโดยไม่แข่ง ไม่ระบุเหรียญ ไม่แสดงในหน้าแจ้งผล ไม่นับตารางเหรียญ
   function isBye(a) { return !!(a && a.is_bye); }
   function compActs() { return S.activities.filter(function (a) { return !a.is_bye; }); }
@@ -97,7 +100,11 @@
     });
     return rows;
   }
-  function ranked(code) { return rankList(S.entriesByAct[code] || []); }
+  function ranked(code) {
+    var rows = rankList(S.entriesByAct[code] || []);
+    if (isBye(S.actByCode[code])) rows.forEach(function (x) { x.rep = true; }); // ชนะบายไปเขตทุกกรณี
+    return rows;
+  }
 
   async function fetchAll(table, build) {
     var out = [], from = 0, size = 1000;
@@ -176,11 +183,12 @@
     var acts = compActs();
     var byes = S.activities.filter(isBye);
     var off = acts.filter(function (a) { return a.status === 'official'; });
-    var ann = acts.filter(announced);
+    var ann = S.activities.filter(announced);
+    var allOff = S.activities.filter(function (a) { return a.status === 'official'; });
     var tally = {};
     S.schools.forEach(function (s) { tally[s.id] = { id: s.id, name: s.name, g: 0, s: 0, b: 0, p: 0, rep: 0 }; });
     var totals = { g: 0, s: 0, b: 0, p: 0, rep: 0 };
-    off.forEach(function (a) {
+    allOff.forEach(function (a) {
       ranked(a.code).forEach(function (r) {
         var t = tally[r.school_id]; if (!t) return;
         var k = { 'เหรียญทอง': 'g', 'เหรียญเงิน': 's', 'เหรียญทองแดง': 'b', 'เข้าร่วม': 'p' }[r.medal];
@@ -191,7 +199,9 @@
     var byeCount = 0;
     byes.forEach(function (a) {
       (S.entriesByAct[a.code] || []).forEach(function (e) {
-        byeCount++; totals.rep++;
+        byeCount++;
+        if (scoredBye(a)) return; // นับไปแล้วจากผลทางการ
+        totals.rep++;
         if (tally[e.school_id]) tally[e.school_id].rep++;
       });
     });
@@ -217,12 +227,12 @@
       '<div class="stack">' +
       '<div class="row between"><div><h1>ภาพรวมผลการแข่งขัน</h1><p class="muted" style="margin:4px 0 0">อัปเดต ' + fmtTime(S.loadedAt) + ' · ตารางเหรียญนับเฉพาะผลทางการ</p></div>' +
       '<div class="row noprint"><button class="btn" id="refreshBtn">รีเฟรช</button><button class="btn" onclick="window.print()">พิมพ์สรุป</button></div></div>' +
-      '<div class="stats">' +
-      '<div class="card pad"><div class="muted">กิจกรรมที่จัดแข่ง</div><div class="stat-num">' + acts.length + '</div><div class="small muted">' + S.schools.length + ' โรงเรียน</div></div>' +
-      '<div class="card pad"><div class="muted">ผลทางการแล้ว</div><div class="stat-num">' + off.length + ' <span class="small muted">/ ' + acts.length + '</span></div><div class="bar"><span style="width:' + pct + '%"></span></div>' +
-      '<div class="small muted" style="margin-top:6px">ไม่เป็นทางการ ' + (ann.length - off.length) + ' กิจกรรม</div></div>' +
-      '<div class="card pad"><div class="muted">เหรียญที่มอบแล้ว</div><div class="row" style="margin-top:8px;font-weight:700;font-size:20px"><span style="color:var(--gold)">🥇 ' + totals.g + '</span><span style="color:var(--silver)">🥈 ' + totals.s + '</span><span style="color:var(--bronze)">🥉 ' + totals.b + '</span></div><div class="small muted">เข้าร่วม ' + totals.p + '</div></div>' +
-      '<div class="card pad"><div class="muted">ตัวแทนไประดับเขต</div><div class="stat-num" style="color:var(--blue)">' + totals.rep + '</div><div class="small muted">' + (byeCount ? 'รวมชนะบาย ' + byeCount + ' รายการ · ' : '') + '<a href="#/reps">ดูรายการตัวแทน →</a></div></div>' +
+      '<div class="card summary">' +
+      '<div class="sum-item"><div class="muted">กิจกรรมที่จัดแข่ง</div><div class="stat-num">' + acts.length + '</div><div class="small muted">' + S.schools.length + ' โรงเรียน</div></div>' +
+      '<div class="sum-item"><div class="muted">ผลทางการแล้ว</div><div class="stat-num">' + off.length + ' <span class="small muted">/ ' + acts.length + '</span></div><div class="bar"><span style="width:' + pct + '%"></span></div>' +
+      '<div class="small muted" style="margin-top:6px">ไม่เป็นทางการ ' + acts.filter(function (a) { return a.status === 'unofficial'; }).length + ' กิจกรรม</div></div>' +
+      '<div class="sum-item"><div class="muted">เหรียญที่มอบแล้ว</div><div class="row" style="margin-top:8px;font-weight:700;font-size:20px"><span style="color:var(--gold)">🥇 ' + totals.g + '</span><span style="color:var(--silver)">🥈 ' + totals.s + '</span><span style="color:var(--bronze)">🥉 ' + totals.b + '</span></div><div class="small muted">เข้าร่วม ' + totals.p + '</div></div>' +
+      '<div class="sum-item"><div class="muted">ตัวแทนไประดับเขต</div><div class="stat-num" style="color:var(--blue)">' + totals.rep + '</div><div class="small muted">' + (byeCount ? 'รวมชนะบาย ' + byeCount + ' รายการ · ' : '') + '<a href="#/reps">ดูรายการตัวแทน →</a></div></div>' +
       '</div>' +
       '<div class="layout"><section class="card col-main"><div class="card-head"><h2>ตารางเหรียญรายโรงเรียน</h2><span class="small muted">เรียงตาม ทอง → เงิน → ทองแดง</span></div>' +
       '<div class="scroll"><table class="tbl" style="min-width:640px"><thead><tr><th>อันดับ</th><th>โรงเรียน</th><th class="c">🥇 ทอง</th><th class="c">🥈 เงิน</th><th class="c">🥉 ทองแดง</th><th class="c">เข้าร่วม</th><th class="c">รวม</th><th class="c">ไปเขต</th></tr></thead><tbody>' + rows + '</tbody></table></div></section>' +
@@ -233,36 +243,76 @@
   }
 
   // ---------- หน้า: ผลรายกิจกรรม ----------
-  var resFilter = { q: '', g: '' };
-  function viewResults(code) {
-    var acts = compActs();
-    var groups = uniq(acts.map(function (a) { return a.subject_group; }));
-    if (!code && acts.length) code = (acts.filter(announced)[0] || acts[0]).code;
-    var a = S.actByCode[code];
-    app.innerHTML =
-      '<div class="stack"><div><h1>ผลการแข่งขันรายกิจกรรม</h1><p class="muted" style="margin:4px 0 0">เลือกกิจกรรมเพื่อดูอันดับของทุกโรงเรียน</p></div>' +
-      '<div class="layout"><aside class="card pad col-side stack">' +
-      '<label class="f">ค้นหากิจกรรม<input type="search" id="fq" placeholder="พิมพ์ชื่อกิจกรรม" value="' + esc(resFilter.q) + '"></label>' +
-      '<label class="f">กลุ่มสาระ<select id="fg"><option value="">ทั้งหมด</option>' + groups.map(function (g) { return '<option' + (g === resFilter.g ? ' selected' : '') + '>' + esc(g) + '</option>'; }).join('') + '</select></label>' +
-      '<div class="actlist" id="actlist"></div></aside>' +
-      '<section class="card col-main" id="detail"></section></div></div>';
-    function drawList() {
-      var q = resFilter.q.trim().toLowerCase();
-      $('#actlist').innerHTML = acts.filter(function (x) {
-        return (!resFilter.g || x.subject_group === resFilter.g) && (!q || x.name.toLowerCase().indexOf(q) >= 0);
-      }).map(function (x) {
-        return '<a class="actitem' + (x.code === code ? ' sel' : '') + '" href="#/results/' + encodeURIComponent(x.code) + '"><span class="t">' + esc(x.name) + '</span>' +
-          '<span class="s">' + esc(x.subject_group || '') + ' · ' + esc(x.room || '') + ' ' + statusPill(announced(x) ? x.status : 'waiting') + '</span></a>';
-      }).join('') || '<p class="muted">ไม่พบกิจกรรม</p>';
+  // ---------- หน้า: ผลรายกิจกรรม (กลุ่มสาระ → กิจกรรม → อันดับ) ----------
+  function liveBadge(a) {
+    if (a.status === 'official') return '<span class="badge-live">ประกาศผลแล้ว</span>';
+    if (a.status === 'unofficial') return '<span class="pill s-warn" style="font-size:12px;padding:0 8px">ผลไม่เป็นทางการ</span>';
+    return '';
+  }
+  function groupsOf(acts) {
+    var order = [], map = {};
+    acts.forEach(function (a) {
+      var g = a.subject_group || 'อื่น ๆ';
+      if (!map[g]) { map[g] = []; order.push(g); }
+      map[g].push(a);
+    });
+    return order.map(function (g) { return { name: g, acts: map[g] }; });
+  }
+  function actLinks(list, startNo) {
+    return '<ol class="actgrid" start="' + (startNo || 1) + '">' + list.map(function (a) {
+      return '<li><a href="#/results/' + encodeURIComponent(a.code) + '">' + liveBadge(a) + ' <span>' + esc(a.name) + '</span></a></li>';
+    }).join('') + '</ol>';
+  }
+  var resQ = '';
+  function viewResults(code, sub) {
+    var acts = resultActs();
+    var groups = groupsOf(acts);
+    if (code === 'g') return viewGroup(sub, groups);
+    if (code) return viewDetail(code);
+    app.innerHTML = '<div class="stack"><div class="row between"><div><h1>ผลการแข่งขันรายกิจกรรม</h1><p class="muted" style="margin:4px 0 0">เลือกกลุ่มสาระ แล้วเลือกกิจกรรมเพื่อดูอันดับของทุกโรงเรียน</p></div>' +
+      '<label class="f noprint" style="min-width:260px">ค้นหากิจกรรม<input type="search" id="rq" placeholder="พิมพ์ชื่อกิจกรรม" value="' + esc(resQ) + '"></label></div>' +
+      '<div id="rbody"></div></div>';
+    function draw() {
+      var q = resQ.trim().toLowerCase();
+      if (q) {
+        var hit = acts.filter(function (a) { return a.name.toLowerCase().indexOf(q) >= 0; });
+        $('#rbody').innerHTML = '<section class="card pad">' + (hit.length ? actLinks(hit) : '<p class="muted">ไม่พบกิจกรรม</p>') + '</section>';
+        return;
+      }
+      $('#rbody').innerHTML = '<div class="groupgrid">' + groups.map(function (g, i) {
+        var done = g.acts.filter(function (a) { return a.status === 'official'; }).length;
+        var pend = g.acts.filter(function (a) { return a.status === 'unofficial'; }).length;
+        var pct = Math.round(done / g.acts.length * 100);
+        return '<a class="card groupcard" href="#/results/g/' + encodeURIComponent(g.name) + '">' +
+          '<span class="gno">' + String(i + 1).padStart(2, '0') + '</span>' +
+          '<span class="gname">' + esc(g.name) + '</span>' +
+          '<span class="small muted">' + g.acts.length + ' กิจกรรม · ประกาศผลแล้ว ' + done + (pend ? ' · ไม่เป็นทางการ ' + pend : '') + '</span>' +
+          '<span class="bar"><span style="width:' + pct + '%"></span></span>' +
+          (done ? '<span class="badge-live" style="position:absolute;top:14px;right:14px">ประกาศผลแล้ว</span>' : '') + '</a>';
+      }).join('') + '</div>';
     }
-    $('#fq').oninput = function (e) { resFilter.q = e.target.value; drawList(); };
-    $('#fg').onchange = function (e) { resFilter.g = e.target.value; drawList(); };
-    drawList();
+    $('#rq').oninput = function (e) { resQ = e.target.value; draw(); };
+    draw();
+  }
+  function viewGroup(name, groups) {
+    var g = groups.filter(function (x) { return x.name === name; })[0];
+    if (!g) { app.innerHTML = '<div class="notice err">ไม่พบกลุ่มสาระนี้</div><p><a href="#/results">← กลับไปเลือกกลุ่มสาระ</a></p>'; return; }
+    var no = groups.indexOf(g) + 1;
+    var done = g.acts.filter(function (a) { return a.status === 'official'; }).length;
+    app.innerHTML = '<div class="stack"><div><a href="#/results">← กลุ่มสาระทั้งหมด</a>' +
+      '<h1 style="margin-top:6px">' + String(no).padStart(2, '0') + ' ' + esc(g.name) + '</h1>' +
+      '<p class="muted" style="margin:4px 0 0">' + g.acts.length + ' กิจกรรม · ประกาศผลแล้ว ' + done + ' กิจกรรม · กดชื่อกิจกรรมเพื่อดูผล</p></div>' +
+      '<section class="card pad">' + actLinks(g.acts) + '</section></div>';
+  }
+  function viewDetail(code) {
+    var a = S.actByCode[code];
+    if (!a) { app.innerHTML = '<div class="notice err">ไม่พบกิจกรรม</div><p><a href="#/results">← กลับ</a></p>'; return; }
+    var back = '<a href="#/results">ผลรายกิจกรรม</a> › <a href="#/results/g/' + encodeURIComponent(a.subject_group || 'อื่น ๆ') + '">' + esc(a.subject_group || 'อื่น ๆ') + '</a>';
+    app.innerHTML = '<div class="stack"><div class="small noprint">' + back + '</div><section class="card" id="detail"></section></div>';
     var d = $('#detail');
-    if (!a) { d.innerHTML = '<div class="big-empty muted">ยังไม่มีกิจกรรม</div>'; return; }
-    if (isBye(a)) { d.innerHTML = '<div class="big-empty"><h2>' + esc(a.name) + '</h2><p class="muted">กิจกรรมนี้ชนะบาย ไม่มีการแข่งขัน · ดูได้ที่ <a href="#/reps">สรุปตัวแทนไปเขต</a></p></div>'; return; }
+    if (isBye(a) && !scoredBye(a)) { d.innerHTML = '<div class="big-empty"><h2>' + esc(a.name) + '</h2><p class="muted">กิจกรรมนี้ชนะบาย ไม่มีการแข่งขัน · ดูได้ที่ <a href="#/reps">สรุปตัวแทนไปเขต</a></p></div>'; return; }
     var head = '<div class="card-head"><div><div class="small muted">' + esc(a.subject_group || '') + ' · ' + esc(a.level || '') + '</div>' +
-      '<h2 style="font-size:23px">' + esc(a.name) + '</h2><div class="row small muted"><span>อาคาร: <b style="color:var(--ink)">' + esc(a.building || '-') + '</b></span>' +
+      '<h2 style="font-size:23px">' + esc(a.name) + ' ' + liveBadge(a) + '</h2><div class="row small muted"><span>อาคาร: <b style="color:var(--ink)">' + esc(a.building || '-') + '</b></span>' +
       '<span>ห้อง: <b style="color:var(--ink)">' + esc(a.room || '-') + '</b></span><span>ส่งเข้าแข่ง: <b style="color:var(--ink)">' + (S.entriesByAct[a.code] || []).length + ' โรงเรียน</b></span></div></div>' +
       '<button class="btn noprint" onclick="window.print()">พิมพ์ผลกิจกรรมนี้</button></div>';
     if (!announced(a)) {
@@ -271,7 +321,7 @@
     }
     var off = a.status === 'official';
     var banner = '<div class="notice ' + (off ? 'ok' : 'warn') + '" style="margin:16px 20px 0">' + statusPill(a.status) + ' ' +
-      (off ? 'แอดมินตรวจกับใบคะแนนตัวจริงและยืนยันแล้ว' + (a.edited_after_confirm ? ' · มีการแก้ไขโดยแอดมินหลังยืนยัน' : '') : 'กรรมการส่งผลแล้ว รอแอดมินตรวจกับใบคะแนนตัวจริง อันดับอาจเปลี่ยนได้') + '</div>';
+      (off ? (a.is_bye ? 'รายการชนะบาย · แอดมินให้คะแนนแล้ว · เป็นตัวแทนไปเขต' : 'แอดมินตรวจกับใบคะแนนตัวจริงและยืนยันแล้ว') + (a.edited_after_confirm ? ' · มีการแก้ไขโดยแอดมินหลังยืนยัน' : '') : 'กรรมการส่งผลแล้ว รอแอดมินตรวจกับใบคะแนนตัวจริง อันดับอาจเปลี่ยนได้') + '</div>';
     var team = a.team_size > 1 ? a.team_size + ' คน (ทีม)' : '1 คน';
     var rows = ranked(a.code).map(function (r) {
       return '<tr' + (r.rep ? ' class="hl"' : '') + '><td class="num" style="font-size:18px">' + (r.rank || '—') + '</td><td><b>' + esc(r.school) + '</b></td>' +
@@ -290,12 +340,22 @@
   }
 
   // ---------- หน้า: ตัวแทนไปเขต ----------
-  function viewReps() {
+  async function viewReps() {
+    // ชื่อเฉพาะตัวแทน (ฐานข้อมูลส่งมาเฉพาะคนที่ได้ไปเขต)
+    var names = {};
+    var nr = await sb.rpc('rep_names');
+    if (!nr.error && nr.data) nr.data.forEach(function (p) { var k = p.activity_code + '|' + p.school_id; (names[k] = names[k] || []).push(p); });
+    var namesReady = !nr.error;
+    function nameCell(it, kind) {
+      if (it.a.status === 'unofficial') return '<span class="small muted">รอยืนยันผล</span>';
+      var ps = (names[it.a.code + '|' + it.r.school_id] || []).filter(function (p) { return p.kind === kind; });
+      return ps.map(function (p) { return esc(personName(p)); }).join('<br>') || '<span class="muted">-</span>';
+    }
     var items = [];
     S.activities.filter(announced).forEach(function (a) {
-      ranked(a.code).forEach(function (r) { if (r.rep) items.push({ a: a, r: r }); });
+      ranked(a.code).forEach(function (r) { if (r.rep) items.push({ a: a, r: r, bye: isBye(a) }); });
     });
-    S.activities.filter(isBye).forEach(function (a) {
+    S.activities.filter(function (a) { return isBye(a) && !scoredBye(a); }).forEach(function (a) {
       (S.entriesByAct[a.code] || []).forEach(function (e) {
         items.push({ a: a, bye: true, r: { school_id: e.school_id, school: schoolName(e.school_id), score: null, medal: '', rep: true } });
       });
@@ -308,33 +368,109 @@
     var groups = uniq(items.map(function (it) { return it.a.subject_group || 'ไม่ระบุกลุ่มสาระ'; }));
     var body = groups.map(function (g) {
       var list = items.filter(function (it) { return (it.a.subject_group || 'ไม่ระบุกลุ่มสาระ') === g; });
-      return '<tr class="group"><td colspan="4">' + esc(g) + ' <span class="small muted" style="font-family:Sarabun">(' + list.length + ' รายการ)</span></td></tr>' +
+      return '<tr class="group"><td colspan="6">' + esc(g) + ' <span class="small muted" style="font-family:Sarabun">(' + list.length + ' รายการ)</span></td></tr>' +
         list.map(function (it) {
           return '<tr><td><a href="#/results/' + encodeURIComponent(it.a.code) + '"><b>' + esc(it.a.name) + '</b></a></td><td>' + esc(it.r.school) + '</td>' +
-            (it.bye ? '<td class="r muted">ไม่ระบุเหรียญ</td><td><span class="pill rep">ชนะบาย</span></td></tr>' :
-            '<td class="r num" style="color:var(--gold)">🥇 ' + fmtScore(it.r.score) + '</td><td>' + statusPill(it.a.status) + '</td></tr>');
+            (namesReady ? '<td class="names">' + nameCell(it, 'นักเรียน') + '</td><td class="names">' + nameCell(it, 'ครูผู้ฝึกสอน') + '</td>' : '') +
+            (it.r.score == null ? '<td class="r muted">ไม่ระบุเหรียญ</td>' : '<td class="r num">' + ((MEDALS[it.r.medal] || {}).emo || '') + fmtScore(it.r.score) + '</td>') +
+            '<td>' + (it.bye ? '<span class="pill rep">ชนะบาย</span>' : statusPill(it.a.status)) + '</td></tr>';
         }).join('');
     }).join('');
     app.innerHTML = '<div class="stack"><div class="row between"><div><h1>สรุปตัวแทนไปแข่งขันระดับเขตพื้นที่</h1><p class="muted" style="margin:4px 0 0">ตัวแทน ' + items.length + ' รายการ' + (byeN ? ' (รวมชนะบาย ' + byeN + ' รายการ)' : '') + '</p></div>' +
-      '<div class="row noprint"><button class="btn" onclick="window.print()">พิมพ์</button>' + (isAdmin() ? '<button class="btn btn-primary" id="repXlsx">ดาวน์โหลด (.xlsx)</button>' : '') + '</div></div>' +
+      '<div class="row noprint"><button class="btn" onclick="window.print()">พิมพ์</button>' + (isAdmin() ? '<a class="btn" href="#/repnames">รายชื่อนักเรียน/ครูผู้ฝึกซ้อม</a><button class="btn btn-primary" id="repXlsx">ดาวน์โหลด (.xlsx)</button>' : '') + '</div></div>' +
       '<div class="notice info"><b>หลักเกณฑ์:</b> ได้อันดับ 1 ของกิจกรรม และได้ ' + REP_MIN + ' คะแนนขึ้นไป (ถ้าอันดับ 1 คะแนนเท่ากัน จะได้เป็นตัวแทนทุกโรงเรียนที่เท่ากัน) · รายการที่ยัง "ไม่เป็นทางการ" อาจเปลี่ยนได้ · รายการ "ชนะบาย" ได้เป็นตัวแทนโดยไม่แข่ง ไม่ระบุเหรียญ และไม่นับในตารางเหรียญ</div>' +
       '<section class="card pad"><h2 style="margin-bottom:10px">จำนวนตัวแทนรายโรงเรียน</h2><div class="chips">' + chips + '</div></section>' +
-      '<section class="card"><div class="scroll"><table class="tbl" style="min-width:640px"><thead><tr><th>กิจกรรม</th><th>โรงเรียนตัวแทน</th><th class="r">คะแนน</th><th>สถานะผล</th></tr></thead><tbody>' +
-      (body || '<tr><td colspan="4" class="muted">ยังไม่มีตัวแทน</td></tr>') + '</tbody></table></div></section></div>';
+      '<section class="card"><div class="scroll"><table class="tbl reptable" style="min-width:900px"><thead><tr><th>กิจกรรม</th><th>โรงเรียนตัวแทน</th>' + (namesReady ? '<th>นักเรียน</th><th>ครูผู้ฝึกซ้อม</th>' : '') + '<th class="r">คะแนน</th><th>สถานะผล</th></tr></thead><tbody>' +
+      (body || '<tr><td colspan="6" class="muted">ยังไม่มีตัวแทน</td></tr>') + '</tbody></table></div></section></div>';
     var btn = $('#repXlsx');
     if (btn) btn.onclick = function () {
       download(items.map(function (it) {
         return { 'กลุ่มสาระ': it.a.subject_group, 'กิจกรรม': it.a.name, 'ระดับชั้น': it.a.level, 'โรงเรียน': it.r.school,
-          'คะแนน': it.bye ? '' : it.r.score, 'ผลรางวัล': it.bye ? 'ไม่ระบุเหรียญ' : it.r.medal, 'สถานะผล': it.bye ? 'ชนะบาย' : STATUS[it.a.status].text };
+          'คะแนน': it.r.score == null ? '' : it.r.score, 'ผลรางวัล': it.r.score == null ? 'ไม่ระบุเหรียญ' : it.r.medal, 'สถานะผล': it.bye ? 'ชนะบาย' : STATUS[it.a.status].text };
       }), 'ตัวแทนไปเขต');
     };
+  }
+
+  // ---------- หน้า: รายชื่อนักเรียนและครูผู้ฝึกซ้อม ตัวแทนไปเขต (แอดมิน) ----------
+  var rnOpt = { school: '', unoff: false };
+  function repItemsFor(unoff) {
+    var items = [];
+    S.activities.forEach(function (a) {
+      var ok = a.status === 'official' || (unoff && a.status === 'unofficial');
+      if (ok) ranked(a.code).forEach(function (r) { if (r.rep) items.push({ a: a, r: r, bye: isBye(a) }); });
+      else if (isBye(a)) (S.entriesByAct[a.code] || []).forEach(function (e) {
+        items.push({ a: a, bye: true, r: { school_id: e.school_id, school: schoolName(e.school_id), score: null, medal: '', award: '' } });
+      });
+    });
+    return items;
+  }
+  function personName(p) { return (p.prefix || '') + (p.first_name || '') + ' ' + (p.last_name || ''); }
+  async function viewRepNames() {
+    if (!isAdmin()) return needLogin('แอดมิน');
+    app.innerHTML = '<p class="muted">กำลังโหลดรายชื่อ…</p>';
+    var parts = await fetchAll('participants', function (q) { return q.order('id'); });
+    var byKey = {};
+    parts.forEach(function (p) { var k = p.activity_code + '|' + p.school_id; (byKey[k] = byKey[k] || []).push(p); });
+    app.innerHTML = '<div class="stack"><div class="noprint"><a href="#/reps">← สรุปตัวแทนไปเขต</a></div>' +
+      '<section class="card pad row noprint" style="align-items:flex-end">' +
+      '<label class="f" style="flex:1 1 280px">โรงเรียน<select id="rnSchool"><option value="">ทุกโรงเรียน</option>' + S.schools.map(function (x) { return '<option value="' + esc(x.id) + '"' + (x.id === rnOpt.school ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('') + '</select></label>' +
+      '<label style="flex:1 1 260px"><input type="checkbox" id="rnUnoff"' + (rnOpt.unoff ? ' checked' : '') + '> รวมผลที่ยังไม่เป็นทางการ</label>' +
+      '<button class="btn" onclick="window.print()">พิมพ์</button><button class="btn btn-primary" id="rnXlsx">ดาวน์โหลด (.xlsx)</button></section>' +
+      '<div id="rnBody"></div></div>';
+    function build() {
+      return repItemsFor(rnOpt.unoff).filter(function (it) { return !rnOpt.school || it.r.school_id === rnOpt.school; }).map(function (it) {
+        var ps = byKey[it.a.code + '|' + it.r.school_id] || [];
+        it.students = ps.filter(function (p) { return p.kind === 'นักเรียน'; });
+        it.coaches = ps.filter(function (p) { return p.kind === 'ครูผู้ฝึกสอน'; });
+        return it;
+      });
+    }
+    function resultText(it) {
+      if (it.r.score == null) return 'ชนะบาย';
+      return it.r.medal + (it.r.award && it.r.award !== '—' ? ' ' + it.r.award : '') + ' (' + fmtScore(it.r.score) + ')' + (it.a.status === 'unofficial' ? ' *ไม่เป็นทางการ' : '');
+    }
+    function draw() {
+      var items = build();
+      var schoolLabel = rnOpt.school ? 'โรงเรียน' + schoolName(rnOpt.school) : 'ทุกโรงเรียน';
+      var nStu = 0, nCoach = 0;
+      var groups = uniq(items.map(function (it) { return it.a.subject_group || 'ไม่ระบุกลุ่มสาระ'; }));
+      var no = 0;
+      var body = groups.map(function (g) {
+        var list = items.filter(function (it) { return (it.a.subject_group || 'ไม่ระบุกลุ่มสาระ') === g; });
+        return '<tr class="group"><td colspan="6">' + esc(g) + '</td></tr>' + list.map(function (it) {
+          no++; nStu += it.students.length; nCoach += it.coaches.length;
+          return '<tr><td class="c">' + no + '</td><td><b>' + esc(it.a.name) + '</b></td><td>' + esc(it.r.school) + '</td><td class="small">' + esc(resultText(it)) + '</td>' +
+            '<td class="names">' + (it.students.map(function (p, i) { return (i + 1) + '. ' + esc(personName(p)); }).join('<br>') || '<span class="muted">-</span>') + '</td>' +
+            '<td class="names">' + (it.coaches.map(function (p, i) { return (i + 1) + '. ' + esc(personName(p)); }).join('<br>') || '<span class="muted">-</span>') + '</td></tr>';
+        }).join('');
+      }).join('');
+      $('#rnBody').innerHTML = '<section class="card"><div class="pad center printhead"><h2>รายชื่อนักเรียนและครูผู้ฝึกซ้อม ตัวแทนไปแข่งขันระดับเขตพื้นที่</h2>' +
+        '<div>' + esc(cfg.EVENT_TITLE || '') + '</div><div class="small muted">' + esc(schoolLabel) + ' · ' + items.length + ' รายการ · นักเรียน ' + nStu + ' คน · ครูผู้ฝึกซ้อม ' + nCoach + ' คน</div></div>' +
+        '<div class="scroll"><table class="tbl rntable"><thead><tr><th class="c">ที่</th><th>กิจกรรม</th><th>โรงเรียน</th><th>ผลการแข่งขัน</th><th>นักเรียน</th><th>ครูผู้ฝึกซ้อม</th></tr></thead><tbody>' +
+        (body || '<tr><td colspan="6" class="muted">ยังไม่มีตัวแทน</td></tr>') + '</tbody></table></div></section>';
+      return items;
+    }
+    $('#rnSchool').onchange = function (e) { rnOpt.school = e.target.value; draw(); };
+    $('#rnUnoff').onchange = function (e) { rnOpt.unoff = e.target.checked; draw(); };
+    $('#rnXlsx').onclick = function () {
+      var rows = [];
+      build().forEach(function (it) {
+        it.students.concat(it.coaches).forEach(function (p) {
+          rows.push({ 'กลุ่มสาระ': it.a.subject_group || '', 'กิจกรรม': it.a.name, 'ระดับชั้น': it.a.level || '', 'โรงเรียน': 'โรงเรียน' + it.r.school,
+            'ผลการแข่งขัน': resultText(it), 'ประเภท': p.kind === 'ครูผู้ฝึกสอน' ? 'ครูผู้ฝึกซ้อม' : 'นักเรียน', 'คำนำหน้า': p.prefix || '', 'ชื่อ': p.first_name || '', 'นามสกุล': p.last_name || '' });
+        });
+      });
+      download(rows, 'รายชื่อตัวแทนไปเขต' + (rnOpt.school ? '_' + schoolName(rnOpt.school) : ''));
+    };
+    draw();
   }
 
   // ---------- หน้า: ตารางแข่งขัน ----------
   var schFilter = { q: '', b: '' };
   function viewSchedule() {
     var acts = compActs();
-    var buildings = uniq(acts.map(function (a) { return a.building || 'ไม่ระบุอาคาร'; }));
+    var buildings = uniq(acts.map(function (a) { return a.building || 'ไม่ระบุอาคาร'; }))
+      .sort(function (x, y) { return x.localeCompare(y, 'th', { numeric: true }); });
     app.innerHTML = '<div class="stack"><div><h1>ตารางการแข่งขัน</h1><p class="muted" style="margin:4px 0 0">กิจกรรมแข่งที่อาคารและห้องไหน · กรรมการกด "กรอกผล" ของกิจกรรมตัวเองได้</p></div>' +
       '<section class="card pad row"><label class="f" style="flex:1 1 260px">ค้นหากิจกรรม<input type="search" id="sq" value="' + esc(schFilter.q) + '" placeholder="พิมพ์ชื่อกิจกรรม"></label>' +
       '<label class="f" style="flex:1 1 200px">อาคาร<select id="sb"><option value="">ทุกอาคาร</option>' + buildings.map(function (b) { return '<option' + (b === schFilter.b ? ' selected' : '') + '>' + esc(b) + '</option>'; }).join('') + '</select></label></section>' +
@@ -434,14 +570,14 @@
     });
     return { scores: out, bad: bad };
   }
-  function recalc(root) {
+  function recalc(root, byeMode) {
     var r = readScores(root);
     var rows = rankList(Object.keys(r.scores).map(function (k) { return { school_id: k, score: r.scores[k] }; }));
     var by = {};
     rows.forEach(function (x) { by[x.school_id] = x; });
     $all('tr[data-school]', root).forEach(function (tr) {
       var x = by[tr.getAttribute('data-school')];
-      $('.m', tr).innerHTML = medalPill(x.medal);
+      $('.m', tr).innerHTML = (byeMode && x.score == null) ? '<span class="small muted">ยังไม่ให้คะแนน</span>' : medalPill(x.medal);
       $('.k', tr).textContent = x.rank || '—';
       $('.w', tr).textContent = x.award;
     });
@@ -526,12 +662,39 @@
   }
 
   // ---------- หน้า: แอดมินยืนยันผล ----------
+  // แอดมินให้คะแนนรายการชนะบาย (บันทึกแล้วเป็นผลทางการทันที และยังไปเขตทุกกรณี)
+  async function drawByeScore(a) {
+    var code = a.code;
+    var logs = ((await sb.from('audit_log').select('*').eq('activity_code', code).order('created_at', { ascending: false })).data) || [];
+    var d = $('#vdetail');
+    d.innerHTML = '<div class="card-head"><div><div class="small muted">รายการชนะบาย · ' + esc(a.subject_group || '') + '</div><h2 style="font-size:22px">' + esc(a.name) + '</h2></div>' +
+      (scoredBye(a) ? '<span class="pill s-ok">ให้คะแนนแล้ว · ผลทางการ</span>' : '<span class="pill s-idle">ยังไม่ให้คะแนน</span>') + '</div>' +
+      '<div class="pad"><div class="notice info small">ให้คะแนนแล้วจะเป็น<b>ผลทางการทันที</b>: ขึ้นหน้าประกาศผล นับในตารางเหรียญ และเกียรติบัตรได้รางวัลตามคะแนน · โรงเรียนนี้<b>ยังเป็นตัวแทนไปเขตทุกกรณี</b> · ลบคะแนนให้ว่างแล้วบันทึก = กลับเป็นชนะบายแบบไม่ระบุเหรียญ</div></div>' +
+      '<div id="vscore">' + scoreTableHtml(code, true, 'edit') + '</div>' +
+      '<div class="card-foot row between"><span class="small muted">ช่องว่าง = ยังไม่ให้คะแนน</span><button class="btn btn-ok" id="byeSave">บันทึกคะแนน</button></div><div id="vmsg" class="pad" style="padding-top:0"></div>' +
+      (logs.length ? '<div class="card-foot" style="background:#F8FAFC"><b>ประวัติ</b><ul class="log" style="margin-top:8px">' + logs.map(function (l) {
+        return '<li><span class="muted">' + fmtTime(l.created_at) + '</span><b>' + esc(l.actor_name || '') + '</b><span>' + esc(l.action) + ' · ' + esc(l.detail || '') + '</span></li>';
+      }).join('') + '</ul></div>' : '');
+    var box = $('#vscore');
+    recalc(box, true);
+    box.addEventListener('input', function () { recalc(box, true); });
+    $('#byeSave').onclick = async function () {
+      var r = recalc(box, true);
+      if (r.bad.length) { $('#vmsg').innerHTML = '<div class="notice err">คะแนนต้องอยู่ระหว่าง 0–100</div>'; return; }
+      this.disabled = true;
+      var x = await sb.rpc('admin_score_bye', { p_activity: code, p_scores: r.scores });
+      if (x.error) { this.disabled = false; $('#vmsg').innerHTML = '<div class="notice err">' + esc(x.error.message) + '</div>'; return; }
+      await loadData(true); route(true);
+    };
+  }
+
   async function viewVerify(code) {
     if (!isAdmin()) return needLogin('แอดมิน');
     var order = { unofficial: 0, returned: 1, official: 2 };
     var queue = compActs().filter(function (a) { return a.status !== 'waiting'; })
       .sort(function (x, y) { return order[x.status] - order[y.status] || String(y.submitted_at || '').localeCompare(String(x.submitted_at || '')); });
     if (!code && queue.length) code = queue[0].code;
+    var byeList = S.activities.filter(isBye);
     var pending = compActs().filter(function (a) { return a.status === 'unofficial'; }).length;
     var done = compActs().filter(function (a) { return a.status === 'official'; }).length;
     app.innerHTML = '<div class="stack"><div class="row between"><div><h1>ตรวจและยืนยันผล</h1><p class="muted" style="margin:4px 0 0">เทียบคะแนนกับรูปใบคะแนนและใบตัวจริง แล้วกดยืนยันให้เป็นผลทางการ</p></div>' +
@@ -540,11 +703,18 @@
       (queue.map(function (a) {
         return '<a class="actitem' + (a.code === code ? ' sel' : '') + '" href="#/verify/' + encodeURIComponent(a.code) + '"><span class="t">' + esc(a.name) + '</span><span class="s">ส่ง ' + fmtTime(a.submitted_at) + ' ' + statusPill(a.status) + '</span></a>';
       }).join('') || '<p class="muted">ยังไม่มีกิจกรรมที่กรรมการส่งผล</p>') +
-      '</div></aside><section class="card col-main" id="vdetail">' + (code ? '<p class="pad muted">กำลังโหลด…</p>' : '<div class="big-empty muted">เลือกกิจกรรมทางซ้าย</div>') + '</section></div></div>';
+      '</div><details class="byebox"' + (isBye(S.actByCode[code]) ? ' open' : '') + '><summary><b>รายการชนะบาย</b> <span class="small muted">(' + byeList.length + ' รายการ · แอดมินให้คะแนนเองได้)</span></summary><div class="actlist" style="margin-top:8px">' +
+      byeList.map(function (a) {
+        return '<a class="actitem' + (a.code === code ? ' sel' : '') + '" href="#/verify/' + encodeURIComponent(a.code) + '"><span class="t">' + esc(a.name) + '</span><span class="s">' +
+          esc((S.entriesByAct[a.code] || []).map(function (e) { return schoolName(e.school_id); }).join(', ')) + ' ' +
+          (scoredBye(a) ? '<span class="pill s-ok">ให้คะแนนแล้ว</span>' : '<span class="pill s-idle">ยังไม่ให้คะแนน</span>') + '</span></a>';
+      }).join('') + '</div></details>' +
+      '</aside><section class="card col-main" id="vdetail">' + (code ? '<p class="pad muted">กำลังโหลด…</p>' : '<div class="big-empty muted">เลือกกิจกรรมทางซ้าย</div>') + '</section></div></div>';
     $('#rf').onclick = function () { route(true); };
     if (!code) return;
     var a = S.actByCode[code];
     if (!a) return;
+    if (isBye(a)) return drawByeScore(a);
     var res = await Promise.all([loadPhotos(code), sb.from('audit_log').select('*').eq('activity_code', code).order('created_at', { ascending: false })]);
     var photos = res[0], logs = (res[1].data || []);
     var editing = false;
@@ -639,7 +809,7 @@
       '<label class="f">กิจกรรม<select id="xAct"><option value="">ทุกกิจกรรม</option>' + S.activities.map(function (a) { return '<option value="' + esc(a.code) + '">' + esc(a.name) + '</option>'; }).join('') + '</select></label>' +
       '<label class="f">รางวัล<select id="xMedal"><option value="all">ทุกรางวัล (รวมเข้าร่วม)</option><option value="medal">เฉพาะเหรียญทอง เงิน ทองแดง</option></select></label>' +
       '<label><input type="checkbox" id="xUnoff"> รวมกิจกรรมที่ยังไม่เป็นทางการ</label>' +
-      '<label><input type="checkbox" id="xBye" checked> รวมรายการชนะบาย (ตัวแทนไปเขต ไม่ระบุเหรียญ)</label>' +
+      '<label><input type="checkbox" id="xBye" checked> รวมรายการชนะบาย (เกียรติบัตร: เหรียญทอง ชนะเลิศ)</label>' +
       '<div class="row"><label class="f" style="flex:1">เลขที่ขึ้นต้น<input type="text" id="xPre" value="' + esc(cfg.CERT_PREFIX || '') + '"></label><label class="f" style="width:110px">เริ่มที่<input type="number" id="xStart" value="1" min="1"></label></div>' +
       '<button class="btn btn-primary" id="xGo">ดาวน์โหลดไฟล์เกียรติบัตร (.xlsx)</button>' +
       '<button class="btn" id="xAll">ดาวน์โหลดผลทุกกิจกรรม (.xlsx)</button><p class="small muted" id="xInfo"></p></section>' +
@@ -658,12 +828,12 @@
         if (!a || kinds.indexOf(p.kind) < 0) return;
         if (sch && p.school_id !== sch) return;
         if (act && p.activity_code !== act) return;
-        if (isBye(a)) {
-          if (!$('#xBye').checked) return;
+        if (isBye(a) && !$('#xBye').checked) return;
+        if (isBye(a) && !scoredBye(a)) {
           out.push({
             'เลขที่': pre + String(n++).padStart(digits, '0'), 'ประเภท': p.kind, 'คำนำหน้า': p.prefix || '', 'ชื่อ': p.first_name || '', 'นามสกุล': p.last_name || '',
             'โรงเรียน': 'โรงเรียน' + schoolName(p.school_id), 'กิจกรรม': a.name, 'กลุ่มสาระ': a.subject_group || '', 'ระดับชั้น': a.level || '',
-            'รางวัล': '', 'ตำแหน่งรางวัล': BYE_AWARD, 'คะแนน': '', 'สถานะผล': 'ชนะบาย'
+            'รางวัล': 'เหรียญทอง', 'ตำแหน่งรางวัล': 'ชนะเลิศ', 'คะแนน': '', 'สถานะผล': 'ชนะบาย'
           });
           return;
         }
@@ -735,12 +905,14 @@
     var parts = h.split('/');
     var page = parts[0] || 'home';
     var arg = parts[1] ? decodeURIComponent(parts[1]) : '';
-    setNav(page);
+    var arg2 = parts[2] ? decodeURIComponent(parts[2]) : '';
+    setNav(page === 'repnames' ? 'reps' : page);
     try {
       if (page !== 'login') await loadData(force === true);
       switch (page) {
-        case 'results': viewResults(arg); break;
-        case 'reps': viewReps(); break;
+        case 'results': viewResults(arg, arg2); break;
+        case 'reps': await viewReps(); break;
+        case 'repnames': await viewRepNames(); break;
         case 'schedule': viewSchedule(); break;
         case 'entry': await viewEntry(arg); break;
         case 'verify': await viewVerify(arg); break;
