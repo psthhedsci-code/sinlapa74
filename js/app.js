@@ -510,11 +510,36 @@
     }
     return photos;
   }
-  function photosHtml(photos) {
+  // canDel = true จะมีปุ่ม "ลบรูปนี้" ใต้รูป (กรรมการลบได้เฉพาะรูปที่ตัวเองอัปโหลดและกิจกรรมยังไม่ยืนยัน, แอดมินลบได้ทุกรูป)
+  function photosHtml(photos, canDel) {
     if (!photos.length) return '<p class="muted small">ยังไม่มีรูป</p>';
+    var me = S.session && S.session.user.id;
     return '<div class="photos">' + photos.map(function (p, i) {
-      return '<a href="' + esc(p.url || '#') + '" target="_blank" rel="noopener"><img src="' + esc(p.url || '') + '" alt="รูปใบคะแนนแผ่นที่ ' + (i + 1) + '"></a>';
+      var img = '<a href="' + esc(p.url || '#') + '" target="_blank" rel="noopener"><img src="' + esc(p.url || '') + '" alt="รูปใบคะแนนแผ่นที่ ' + (i + 1) + '"></a>';
+      if (!canDel || !(isAdmin() || p.uploaded_by === me)) return img;
+      return '<div class="photo-item">' + img + '<button type="button" class="btn btn-sm btn-danger photo-del" data-id="' + esc(p.id) + '">ลบรูปนี้</button></div>';
     }).join('') + '</div>';
+  }
+  async function deletePhoto(photo) {
+    // ลบไฟล์ก่อน (สิทธิ์ลบไฟล์ตรวจจากแถวใน score_photos) แล้วค่อยลบแถว
+    var rm = await sb.storage.from(BUCKET).remove([photo.path]);
+    if (rm.error) throw rm.error;
+    if (!rm.data || !rm.data.length) throw new Error('ไม่มีสิทธิ์ลบไฟล์รูปนี้ ติดต่อแอดมิน');
+    var del = await sb.from('score_photos').delete().eq('id', photo.id).select('id');
+    if (del.error) throw del.error;
+    if (!del.data || !del.data.length) throw new Error('ไม่มีสิทธิ์ลบรูปนี้ ติดต่อแอดมิน');
+  }
+  // ผูกปุ่มลบใน root, getPhotos() คืนรายการรูปปัจจุบัน, onDone() เรียกหลังลบสำเร็จ, onErr(ข้อความ)
+  function bindPhotoDelete(root, getPhotos, onDone, onErr) {
+    $all('.photo-del', root).forEach(function (b) {
+      b.onclick = async function () {
+        var photo = getPhotos().filter(function (p) { return String(p.id) === b.getAttribute('data-id'); })[0];
+        if (!photo || !confirm('ลบรูปใบคะแนนนี้? ลบแล้วกู้คืนไม่ได้')) return;
+        b.disabled = true; b.textContent = 'กำลังลบ…';
+        try { await deletePhoto(photo); await onDone(); }
+        catch (err) { b.disabled = false; b.textContent = 'ลบรูปนี้'; onErr(errMsg(err)); }
+      };
+    });
   }
   // ย่อรูปก่อนอัปโหลด (ด้านยาวสุด 2000px) ให้ส่งไวขึ้นบนเน็ตมือถือ
   function shrink(file) {
@@ -614,7 +639,7 @@
       (a.status === 'unofficial' ? '<div class="notice warn">ส่งผลแล้ว ขึ้นหน้าเว็บเป็น "ผลไม่เป็นทางการ" · แก้แล้วกดส่งใหม่ได้จนกว่าแอดมินจะยืนยัน</div>' : '') +
       '<div class="layout"><section class="card col-main" id="scoreBox"><div class="card-head"><h2>1. กรอกคะแนนรวมตามใบคะแนน</h2><span class="small" id="fillInfo"></span></div>' + scoreTableHtml(code, true) + '</section>' +
       '<section class="card pad col-side stack"><div class="row between"><h2>2. แนบรูปใบคะแนน</h2><span class="small" style="color:#B91C1C;font-weight:700">ต้องแนบ</span></div>' +
-      '<div id="photoList">' + photosHtml(photos) + '</div>' +
+      '<div id="photoList">' + photosHtml(photos, true) + '</div>' +
       '<label class="drop"><span style="font-size:30px" aria-hidden="true">📷</span><b>ถ่ายรูปหรือเลือกรูปใบคะแนน</b><span class="small muted">ถ่ายให้เห็นคะแนนและลายมือชื่อกรรมการครบ · เลือกได้หลายรูป</span>' +
       '<input type="file" id="photoIn" accept="image/*" multiple aria-label="เลือกรูปใบคะแนน"></label><div id="upMsg" class="small"></div></section></div>' +
       '<section class="card pad row between"><div class="muted" style="max-width:640px">กดส่งแล้ว ผลจะขึ้นหน้าเว็บเป็น <b style="color:var(--warn)">ผลไม่เป็นทางการ</b> และจะเป็นผลทางการเมื่อแอดมินตรวจกับใบคะแนนตัวจริงแล้วยืนยัน</div>' +
@@ -633,6 +658,15 @@
     }
     box.addEventListener('input', refresh);
     refresh();
+    function drawPhotos() {
+      $('#photoList').innerHTML = photosHtml(photos, true);
+      bindPhotoDelete($('#photoList'), function () { return photos; }, async function () {
+        photos = await loadPhotos(code);
+        drawPhotos(); refresh();
+        $('#upMsg').innerHTML = '<span style="color:var(--ok)">ลบรูปแล้ว</span>';
+      }, function (m) { $('#upMsg').innerHTML = '<span style="color:#B91C1C">ลบไม่สำเร็จ: ' + esc(m) + '</span>'; });
+    }
+    drawPhotos();
     $('#photoIn').onchange = async function (e) {
       var files = Array.prototype.slice.call(e.target.files || []);
       if (!files.length) return;
@@ -641,7 +675,7 @@
       try {
         await uploadPhotos(code, files);
         photos = await loadPhotos(code);
-        $('#photoList').innerHTML = photosHtml(photos);
+        drawPhotos();
         m.innerHTML = '<span style="color:var(--ok)">อัปโหลดแล้ว</span>';
       } catch (err) { m.innerHTML = '<span style="color:#B91C1C">อัปโหลดไม่สำเร็จ: ' + esc(errMsg(err)) + '</span>'; }
       e.target.value = '';
@@ -734,14 +768,19 @@
         actions = '<span class="muted">' + (a.status === 'returned' ? 'ส่งกลับให้กรรมการแก้แล้ว: ' + esc(a.return_note || '') : '') + '</span><button class="btn btn-warn" id="editBtn">แอดมินแก้คะแนนเอง</button>';
       }
       d.innerHTML = '<div class="card-head"><div><div class="small muted">' + esc(a.building || '') + ' · ' + esc(a.room || '') + ' · ส่งผล ' + fmtTime(a.submitted_at) + '</div><h2 style="font-size:22px">' + esc(a.name) + '</h2></div>' + statusPill(a.status) + '</div>' +
-        '<div class="pad stack"><div><b>รูปใบคะแนนที่แนบ (' + photos.length + ' รูป)</b> <span class="small muted">กดที่รูปเพื่อดูขนาดเต็ม</span></div>' + photosHtml(photos) + '</div>' +
+        '<div class="pad stack"><div><b>รูปใบคะแนนที่แนบ (' + photos.length + ' รูป)</b> <span class="small muted">กดที่รูปเพื่อดูขนาดเต็ม</span></div><div id="vphotos">' + photosHtml(photos, true) + '</div></div>' +
         '<div id="vscore">' + scoreTableHtml(code, editing, 'edit') + '</div>' +
         (a.status === 'unofficial' && !editing ? '<div class="pad" style="padding-top:0"><label class="f">หมายเหตุ (ถ้าส่งกลับให้กรรมการแก้)<textarea id="note" rows="2" placeholder="เช่น คะแนนโรงเรียน... ไม่ตรงกับใบ"></textarea></label></div>' : '') +
         '<div class="card-foot row between">' + actions + '</div><div id="vmsg" class="pad" style="padding-top:0"></div>' +
+        (!editing ? '<div class="card-foot row between" style="background:#FEF2F2"><span class="small" style="color:#991B1B;max-width:560px">ล้างผลกิจกรรมนี้: ลบคะแนน รูปใบคะแนน และประวัติทั้งหมด กลับเป็น "ยังไม่ส่งผล" (ใช้ตอนทดสอบระบบ) · กู้คืนไม่ได้</span>' +
+          '<button class="btn btn-sm btn-danger" id="resetBtn">ล้างผลกิจกรรมนี้</button></div>' : '') +
         (logs.length ? '<div class="card-foot" style="background:#F8FAFC"><b>ประวัติการส่ง ยืนยัน และแก้ไข</b><ul class="log" style="margin-top:8px">' + logs.map(function (l) {
           return '<li><span class="muted">' + fmtTime(l.created_at) + '</span><b>' + esc(l.actor_name || '') + '</b><span>' + esc(l.action) + (l.action === 'กรรมการส่งผล' ? '' : ' · ' + esc(l.detail || '')) + '</span></li>';
         }).join('') + '</ul></div>' : '');
       recalc($('#vscore'));
+      bindPhotoDelete($('#vphotos'), function () { return photos; }, async function () {
+        photos = await loadPhotos(code); draw(); msg('<div class="notice ok">ลบรูปแล้ว</div>');
+      }, function (m) { msg('<div class="notice err">ลบไม่สำเร็จ: ' + esc(m) + '</div>'); });
       if (editing) $('#vscore').addEventListener('input', function () { recalc($('#vscore')); });
       bind();
     }
@@ -749,6 +788,20 @@
     async function after() { await loadData(true); route(true); }
     function bind() {
       var b;
+      if ((b = $('#resetBtn'))) b.onclick = async function () {
+        if (!confirm('ล้างผลกิจกรรม "' + a.name + '"?\nคะแนน รูปใบคะแนน และประวัติจะถูกลบทั้งหมด กลับเป็น "ยังไม่ส่งผล"')) return;
+        if (!confirm('ยืนยันอีกครั้ง: ลบแล้วกู้คืนไม่ได้')) return;
+        this.disabled = true; this.textContent = 'กำลังล้าง…';
+        if (photos.length) {
+          var rm = await sb.storage.from(BUCKET).remove(photos.map(function (p) { return p.path; }));
+          if (rm.error) { this.disabled = false; this.textContent = 'ล้างผลกิจกรรมนี้'; return msg('<div class="notice err">ลบไฟล์รูปไม่สำเร็จ: ' + esc(rm.error.message) + '</div>'); }
+        }
+        var x = await sb.rpc('admin_reset_activity', { p_activity: code });
+        if (x.error) { this.disabled = false; this.textContent = 'ล้างผลกิจกรรมนี้'; return msg('<div class="notice err">ล้างผลไม่สำเร็จ: ' + esc(x.error.message) + '</div>'); }
+        await loadData(true);
+        location.hash = '#/verify';
+        route(true);
+      };
       if ((b = $('#okBtn'))) b.onclick = async function () {
         if (!confirm('ยืนยันผลกิจกรรมนี้เป็นผลทางการ? หลังยืนยัน กรรมการจะแก้ไม่ได้')) return;
         var r = await sb.rpc('confirm_activity', { p_activity: code });
